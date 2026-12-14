@@ -3,6 +3,7 @@ import { joinURL } from 'ufo'
 import { defineNuxtPlugin } from '../nuxt'
 import type { ObjectPlugin, Plugin } from '../nuxt'
 import { reloadNuxtApp } from '../composables/chunk'
+import { trackPageLeave } from '../internal/page-leave'
 import { addRouteMiddleware } from '../composables/router'
 import { baseURL } from '#internal/nuxt/paths'
 
@@ -12,6 +13,7 @@ const plugin: Plugin & ObjectPlugin = defineNuxtPlugin({
   setup (nuxtApp) {
     // Remember `to.path` when navigating to a new path: A `chunkError` may occur during navigation, we then want to then reload at `to.path`
     let currentlyNavigationTo: RouteLocationNormalized | null = null
+    const isLeavingPage = trackPageLeave()
 
     addRouteMiddleware((to) => {
       currentlyNavigationTo = to
@@ -23,8 +25,12 @@ const plugin: Plugin & ObjectPlugin = defineNuxtPlugin({
       reloadNuxtApp({ path, persistState: true })
     }
 
-    // Reload when a `chunkError` is thrown
-    nuxtApp.hook('app:chunkError', () => reloadAppAtPath(currentlyNavigationTo ?? nuxtApp._route))
+    // Reload when a `chunkError` is thrown, unless the chunk was aborted because the page is being left
+    nuxtApp.hook('app:chunkError', () => {
+      if (!isLeavingPage()) {
+        reloadAppAtPath(currentlyNavigationTo ?? nuxtApp._route)
+      }
+    })
 
     // Reload when the app manifest updates
     nuxtApp.hook('app:manifest:update', () => reloadAppAtPath(nuxtApp._route))
