@@ -14,6 +14,10 @@ const plugin: Plugin & ObjectPlugin = defineNuxtPlugin({
     let timeout: ReturnType<typeof setTimeout>
 
     async function getLatestManifest () {
+      // schedule the next check first: this runs from a timer, so nothing would catch an error
+      // thrown below and the checks would stop for the rest of the session
+      if (timeout) { clearTimeout(timeout) }
+      timeout = setTimeout(getLatestManifest, outdatedBuildInterval)
       let currentManifest: NuxtAppManifestMeta | undefined
       try {
         currentManifest = await getAppManifest()
@@ -21,11 +25,11 @@ const plugin: Plugin & ObjectPlugin = defineNuxtPlugin({
         const err = e as { status?: number } & Error
         // The build is already outdated but the manifest was not cached
         if (!('status' in err && (err.status === 404 || err.status === 403))) {
-          throw err
+          // without the current manifest there is nothing to compare against: try again
+          // at the next check (the failure is reported by `getAppManifest`)
+          return
         }
       }
-      if (timeout) { clearTimeout(timeout) }
-      timeout = setTimeout(getLatestManifest, outdatedBuildInterval)
       try {
         const res = await fetch(buildAssetsURL('builds/latest.json') + `?${Date.now()}`, { priority: 'low' })
         if (!res.ok) { return }
