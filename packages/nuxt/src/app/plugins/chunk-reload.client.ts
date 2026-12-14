@@ -4,6 +4,7 @@ import { defineNuxtPlugin } from '../nuxt'
 import type { ObjectPlugin, Plugin } from '../nuxt'
 import { useRouter } from '../composables/router'
 import { reloadNuxtApp } from '../composables/chunk'
+import { trackPageLeave } from '../internal/page-leave'
 import { baseURL } from '#internal/nuxt/paths'
 
 const plugin: Plugin & ObjectPlugin = defineNuxtPlugin({
@@ -12,6 +13,7 @@ const plugin: Plugin & ObjectPlugin = defineNuxtPlugin({
     const router = useRouter()
 
     const chunkErrors = new Set<Error>()
+    const isLeavingPage = trackPageLeave()
 
     router.beforeEach(() => { chunkErrors.clear() })
 
@@ -28,7 +30,9 @@ const plugin: Plugin & ObjectPlugin = defineNuxtPlugin({
     })
 
     router.onError((error, to) => {
-      if (chunkErrors.has(error)) {
+      // a chunk aborted because the page is being left is not missing, and reloading
+      // would replace the navigation that is leaving it
+      if (chunkErrors.has(error) && !isLeavingPage()) {
         reloadAppAtPath(to)
       }
     })
